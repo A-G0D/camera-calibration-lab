@@ -11,9 +11,21 @@ import time
 from pathlib import Path
 from urllib.request import urlopen
 
+import cv2 as cv
+import numpy as np
 from playwright.sync_api import expect, sync_playwright
 
 CLI = [sys.executable, "-m", "fieldglass"]
+
+
+def curvature(path):
+    # After correction each row of this planar grid should be straight.
+    from fieldglass.calibrate import detect
+
+    points = detect(cv.imread(str(path)), (9, 6)).reshape(6, 9, 2)
+    rows = points - points.mean(axis=1, keepdims=True)
+    minor = np.linalg.svd(rows, compute_uv=False)[:, 1]
+    return np.linalg.norm(minor) / np.sqrt(54)
 
 
 def visit(browser, base, fixtures):
@@ -70,6 +82,14 @@ def visit(browser, base, fixtures):
         and abs(fit["K"][0][0] - 750) < 2
         and fit["held_mean"] < 0.25
     )
+    corrected = fixtures / "corrected.png"
+    subprocess.run(
+        [*CLI, "undistort", str(d.value.path()), str(files[3]), str(corrected)],
+        check=True,
+    )
+    before, after = curvature(files[3]), curvature(corrected)
+    print(f"Held-out view 04 row-line RMS {before:.4f} px before, {after:.4f} px after")
+    assert after < before * 0.2
     page.set_viewport_size({"width": 390, "height": 844})
     assert page.evaluate("document.body.scrollWidth <= innerWidth")
     page.keyboard.press("ArrowLeft")

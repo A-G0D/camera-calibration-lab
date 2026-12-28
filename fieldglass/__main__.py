@@ -2,9 +2,9 @@
 
 import argparse
 import json
-from pathlib import Path
 import platform
 import time
+from pathlib import Path
 
 import cv2 as cv
 import numpy as np
@@ -56,11 +56,24 @@ def main():
     fixture = commands.add_parser("generate")
     fixture.add_argument("directory", type=Path)
     fixture.add_argument("--seed", type=int, default=42)
+    apply = commands.add_parser(
+        "undistort", help="Correct a board image with an exported JSON report"
+    )
+    apply.add_argument("report", type=Path)
+    apply.add_argument("image", type=Path)
+    apply.add_argument("output", type=Path)
     args = parser.parse_args()
     if args.command == "serve":
         from .server import app
 
         app.run(host="127.0.0.1", port=args.port, debug=False)
+    elif args.command == "undistort":
+        from .imaging import correct
+
+        try:
+            correct(args.report, args.image, args.output)
+        except (ValueError, OSError, cv.error) as exc:
+            parser.error(str(exc))
     elif args.command == "evaluate":
         if min(args.seeds) < 0:
             parser.error("Use nonnegative seeds.")

@@ -1,15 +1,14 @@
-"""Loopback HTTP interface. Input bytes and results live only for one request."""
+"""Loopback HTTP interface. Uploaded bytes and their results live only for one request."""
 
 from functools import lru_cache
 from threading import BoundedSemaphore
 
 import cv2 as cv
-import numpy as np
 from flask import Flask, jsonify, request
-from PIL import Image
 from werkzeug.exceptions import HTTPException
 
 from .calibrate import Invalid, demo, fit
+from .imaging import decode
 
 app = Flask(__name__)
 app.config.update(
@@ -69,34 +68,6 @@ def number(fields, key, low, high, cast=int):
     raise Invalid(f"{key} must be between {low} and {high}.")
 
 
-def decode(files):
-    for i, f in enumerate(files, 1):
-        try:
-            with Image.open(f.stream, formats=["PNG", "JPEG"]) as img:
-                if (
-                    min(img.size) < 160
-                    or max(img.size) > 6000
-                    or img.width * img.height > 16_000_000
-                    or getattr(img, "n_frames", 1) != 1
-                ):
-                    raise Invalid(
-                        f"View {i} must be a single frame, 160–6000 px per side and at most 16 MP."
-                    )
-                # Ignore EXIF orientation. Calibration follows the stored sensor raster.
-                bgr = cv.cvtColor(np.asarray(img.convert("RGB")), cv.COLOR_RGB2BGR)
-        except Invalid:
-            raise
-        except (
-            Image.DecompressionBombError,
-            OSError,
-            ValueError,
-            SyntaxError,
-            OverflowError,
-        ) as exc:
-            raise Invalid(f"View {i} is not a readable PNG or JPEG.") from exc
-        yield bgr
-
-
 @lru_cache(maxsize=1)
 def cached_demo(seed):
     return demo(seed)
@@ -123,7 +94,9 @@ def solve(kind):
             raise Invalid("Select 9–24 JPEG or PNG board images.")
         shape = tuple(number(request.form, k, 3, 16) for k in ("columns", "rows"))
         pitch = number(request.form, "square_mm", 0.1, 500, float)
-        result = fit(decode(files), shape, pitch)
+        result = fit(
+            (decode(f.stream, i) for i, f in enumerate(files, 1)), shape, pitch
+        )
         result["report"]["source"] = "upload"
         return jsonify(result)
     finally:

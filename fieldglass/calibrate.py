@@ -92,12 +92,17 @@ def collect(images, pattern, previews):
     return views, skipped, size
 
 
-def check_fit(K, D, size, normals):
+def check_camera(K, D, size):
     w, h = size
     fx, fy, cx, cy = K[0, 0], K[1, 1], K[0, 2], K[1, 2]
     if (
         not np.isfinite(K).all()
         or not np.isfinite(D).all()
+        or fy <= 0
+        or not np.array_equal(K[2], [0, 0, 1])
+        or K[0, 1] != 0
+        or K[1, 0] != 0
+        or D[4] != 0
         or not (
             0 < cx < w
             and 0 < cy < h
@@ -108,13 +113,13 @@ def check_fit(K, D, size, normals):
         raise Invalid(
             "Implausible camera matrix. Check the board dimensions and add tilted views."
         )
-    if np.linalg.norm(np.std(normals, axis=0)) < 0.09:
-        raise Invalid(
-            "Too little tilt variation. Rotate the board about both horizontal and vertical axes."
-        )
     radius2 = (max(cx, w - cx) / fx) ** 2 + (max(cy, h - cy) / fy) ** 2
     r2 = np.linspace(0, radius2, 100)
-    if np.min(1 + 3 * D[0] * r2 + 5 * D[1] * r2**2) <= 0 or max(abs(D[2:4])) > 0.1:
+    if (
+        np.min(1 + 3 * D[0] * r2 + 5 * D[1] * r2**2) <= 0
+        or max(abs(D[2:4])) > 0.1
+        or max(abs(D[:2])) > 10
+    ):
         raise Invalid(
             "Unstable distortion near the edges. Add views near all four corners and check focus."
         )
@@ -134,7 +139,13 @@ def fit(images, pattern, pitch, previews=True):
         flags=cv.CALIB_FIX_K3,
     )
     D = dist.ravel()
-    check_fit(K, D, size, [cv.Rodrigues(r)[0][:, 2] for r in rots])
+    check_camera(K, D, size)
+    normals = [cv.Rodrigues(r)[0][:, 2] for r in rots]
+    if np.linalg.norm(np.std(normals, axis=0)) < 0.09:
+        raise Invalid(
+            "Too little tilt variation. Rotate the board about both horizontal and vertical axes."
+        )
+
     if not np.isfinite(rms) or rms > 3.0:
         raise Invalid(
             "Poor fit above 3 px. Check focus, board flatness and camera settings."
