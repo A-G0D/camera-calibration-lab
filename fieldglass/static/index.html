@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Fieldglass · Camera calibration</title>
+    <link rel="icon" href="/static/mark.svg" />
+    <link rel="stylesheet" href="/static/style.css" />
+    <script defer src="/static/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <nav class="wrap">
+        <div class="brand"><img src="/static/mark.svg" width="33" alt="" />Fieldglass</div>
+        <span class="subtitle">Calibration lab</span>
+        <div class="spacer"></div>
+        <button data-open="guide"><i data-icon="book"></i>Guide</button>
+        <button data-open="history"><i data-icon="time"></i>Saved runs</button>
+        <button class="primary" data-open="create"><i data-icon="plus"></i>New calibration</button>
+      </nav>
+    </header>
+    <main class="wrap">
+      <div id="busy" role="status">
+        <span class="spinner"></span><span id="progress">Calibrating the synthetic camera…</span>
+      </div>
+      <div role="alert" id="failure" hidden></div>
+      <div id="result" hidden>
+        <div class="titleRow">
+          <div>
+            <div class="heading">
+              <h1 id="title"></h1>
+              <span class="badge" id="status"></span>
+            </div>
+            <div id="meta"></div>
+          </div>
+          <div class="actions">
+            <button class="outline" id="save">
+              <i data-icon="bookmark"></i><span>Save run</span>
+            </button>
+            <button class="outline" id="export"><i data-icon="download"></i>Export JSON</button>
+          </div>
+        </div>
+        <p id="warnings" hidden></p>
+        <div class="layout">
+          <div class="left">
+            <section id="viewer">
+              <div class="toolbar">
+                <div class="seg" aria-label="Image mode">
+                  <button data-mode="raw">Original</button>
+                  <button data-mode="corners" aria-pressed="true">Corners</button>
+                  <button data-mode="residual">Residuals</button>
+                  <button data-mode="compare">Undistort</button>
+                </div>
+                <div class="spacer"></div>
+                <button id="expand" aria-label="Expand viewer" title="Expand viewer">
+                  <i data-icon="expand"></i>
+                </button>
+              </div>
+              <div class="stage">
+                <div id="frame">
+                  <img id="raw" alt="Selected checkerboard exposure" />
+                  <img id="fixed" alt="Corrected exposure" hidden />
+                  <canvas id="overlay" aria-hidden="true"></canvas>
+                  <div id="comparison" hidden>
+                    <span>Original</span><span>Corrected</span>
+                    <div id="divider"><b>‹ ›</b></div>
+                    <input
+                      type="range"
+                      value="50"
+                      min="0"
+                      max="100"
+                      aria-label="Original image percentage"
+                    />
+                  </div>
+                </div>
+              </div>
+              <div class="caption">
+                <strong id="number"></strong><span id="split"></span>
+                <div class="spacer"></div>
+                <span id="annotation"></span><span id="viewError"></span>
+              </div>
+            </section>
+            <div class="stripHeader">
+              <h2>Views <small id="count"></small></h2>
+              <div class="spacer"></div>
+              <button id="prev" aria-label="Previous view" title="Previous view (←)">
+                <i data-icon="left"></i>
+              </button>
+              <button id="next" aria-label="Next view" title="Next view (→)">
+                <i data-icon="right"></i>
+              </button>
+            </div>
+            <div id="film" aria-label="Choose a view"></div>
+          </div>
+          <aside>
+            <section id="errors">
+              <h2>
+                Reprojection error
+                <button class="info" aria-label="About reprojection error" data-open="errorHelp">
+                  <i data-icon="info"></i>
+                </button>
+              </h2>
+              <div class="metrics">
+                <div>
+                  <span>Fit RMS</span>
+                  <div><strong id="rms"></strong> px</div>
+                </div>
+                <div>
+                  <span>Held-out mean ± SD</span>
+                  <div><strong id="mean"></strong> ± <b id="sd"></b> px</div>
+                </div>
+              </div>
+              <div class="chart">
+                <div id="axis"></div>
+                <div id="bars"></div>
+              </div>
+              <div class="legend"><span id="fitLegend"></span><span id="heldLegend"></span></div>
+            </section>
+            <section id="parameters">
+              <div class="row">
+                <h2>Camera model</h2>
+                <button id="verify" data-open="truth">Ground truth<i data-icon="arrow"></i></button>
+              </div>
+              <h3>Intrinsics <span>px</span></h3>
+              <div id="intrinsics" class="cells"></div>
+              <h3>Distortion <span>k₃ fixed at 0</span></h3>
+              <div id="distortion" class="cells"></div>
+            </section>
+          </aside>
+        </div>
+      </div>
+    </main>
+    <dialog id="create" aria-labelledby="createHeading">
+      <h2 id="createHeading">New calibration</h2>
+      <div class="seg">
+        <button data-source="upload" aria-pressed="true">Board photos</button
+        ><button data-source="demo">Synthetic</button>
+      </div>
+      <form id="upload">
+        <p>
+          Use 9–24 different views of a printed checkerboard. Keep the camera settings and image
+          size fixed. Include only non-sensitive board photos without people.
+        </p>
+        <a class="link" href="/static/target.html" target="_blank" rel="noopener"
+          ><i data-icon="print"></i>Print the 9 × 6 target</a
+        >
+        <label class="file"
+          >JPEG or PNG · 64 MiB total<input
+            type="file"
+            multiple
+            name="images"
+            accept="image/jpeg,image/png"
+            required
+        /></label>
+        <div class="fields">
+          <label
+            >Inner columns<input type="number" value="9" min="3" max="16" name="columns" required
+          /></label>
+          <label
+            >Inner rows<input type="number" value="6" min="3" max="16" name="rows" required
+          /></label>
+          <label
+            >Square (mm)<input
+              type="number"
+              value="20"
+              step="any"
+              min="0.1"
+              max="500"
+              name="square_mm"
+              required
+          /></label>
+        </div>
+        <p>
+          Count intersections inside the board. Every fourth usable view is held out. Photos stay on
+          this computer.
+        </p>
+        <button class="primary">Calibrate photos<i data-icon="arrow"></i></button>
+      </form>
+      <form id="demo" hidden>
+        <p>
+          Render 16 checkerboards at fixed poses with known intrinsics and barrel distortion. Change
+          the seed to vary sensor noise. Compare the fit against ground truth.
+        </p>
+        <label
+          >Noise seed<input name="seed" type="number" value="42" min="0" max="999999" required
+        /></label>
+        <button class="primary">Run simulation<i data-icon="arrow"></i></button>
+      </form>
+      <p class="error" role="alert" hidden></p>
+    </dialog>
+    <dialog id="guide" aria-label="Capture guide">
+      <h2>Capture guide</h2>
+      <h3>01 &nbsp; Prepare the board</h3>
+      <p>
+        Print at actual size on A4 landscape, keep the white border and mount on a flat surface.
+        Measure a square with a ruler. The target has 10 × 7 squares and 9 × 6 inner corners.
+      </p>
+      <a class="link" href="/static/target.html" target="_blank" rel="noopener"
+        ><i data-icon="print"></i>Open printable target</a
+      >
+      <h3>02 &nbsp; Vary the pose</h3>
+      <p>
+        Take 12–20 sharp photos with one camera. Lock zoom and focus. Tilt about both axes and move
+        the entire board toward each edge. Keep all corners visible. Avoid cropping, glare, rotation
+        and resizing.
+      </p>
+      <h3>03 &nbsp; Inspect the solution</h3>
+      <p>
+        Select New calibration and load the photos. Inspect the tallest bars for poor views.
+        Residual vectors point from projected to detected corners and are magnified. Drag the
+        Undistort divider to compare straight lines. Arrow keys step between views.
+      </p>
+      <p>
+        Export JSON stores the OpenCV matrix K and distortion D at the original resolution. Use this
+        model for conventional lenses only. Fisheye lenses require a different model.
+      </p>
+    </dialog>
+    <dialog id="errorHelp" aria-label="Reading the errors">
+      <h2>Reading the errors</h2>
+      <p>
+        Each bar is the root mean square distance between detected corners and their fitted
+        projections in one image. Select a bar to inspect the view.
+      </p>
+      <p>
+        Fit RMS pools all training corners. Every fourth accepted view is excluded from camera
+        fitting. For these held-out views, only pose is estimated from their corners using the fixed
+        camera model.
+      </p>
+      <p>
+        The held-out statistic is the mean and sample standard deviation of per-view RMS. It
+        measures variability across these poses, not a confidence interval on camera parameters. A
+        small sample can miss systematic errors.
+      </p>
+    </dialog>
+    <dialog id="truth" aria-label="Ground truth">
+      <h2>Ground truth</h2>
+      <p id="truthNote"></p>
+      <table>
+        <thead>
+          <tr>
+            <th>Term</th>
+            <th>Known</th>
+            <th>Fitted</th>
+            <th>Δ</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <p>
+        Focal lengths and center coordinates use pixels. Distortion coefficients are dimensionless.
+        Δ is fitted minus known.
+      </p>
+    </dialog>
+    <dialog id="history" aria-label="Saved runs">
+      <h2>Saved runs</h2>
+      <p>
+        Up to 10 calibration reports in this browser. Images are excluded. Download a report to keep
+        it outside the browser.
+      </p>
+      <div id="records"></div>
+    </dialog>
+  </body>
+</html>

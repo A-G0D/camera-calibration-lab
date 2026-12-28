@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fieldglass · 20 mm checkerboard</title>
+    <style>
+      @page {
+        size: A4 landscape;
+        margin: 0;
+      }
+      body {
+        margin: 0;
+        font:
+          16px Arial,
+          sans-serif;
+        text-align: center;
+        background: #eee;
+      }
+      svg {
+        display: block;
+        margin: auto;
+        background: white;
+        width: 297mm;
+        height: 210mm;
+      }
+      @media print {
+        p {
+          display: none;
+        }
+        body {
+          width: 297mm;
+          height: 210mm;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <p>
+      Use your browser’s Print command · A4 landscape · 100% scale · no margins or headers. Measure
+      a square after printing. It should be 20 mm.
+    </p>
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width="297mm"
+      height="210mm"
+      viewBox="0 0 297 210"
+      aria-label="10 by 7 squares"
+    >
+      <defs>
+        <pattern id="checks" patternUnits="userSpaceOnUse" width="40" height="40">
+          <rect width="20" height="20" />
+          <rect x="20" y="20" width="20" height="20" />
+        </pattern>
+      </defs>
+      <g transform="translate(48.5 35)"><rect width="200" height="140" fill="url(#checks)" /></g>
+    </svg>
+  </body>
+</html>
